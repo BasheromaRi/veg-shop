@@ -2,12 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <title>مراجعة الطلب</title>
   <link rel="stylesheet" href="/styles.css">
 
   <style>
+    .checkout-guide{background:#eaf4ed;border:1px solid #cfe2d4;border-radius:16px;padding:15px;margin:0 0 16px;color:#205136}.checkout-guide p{margin:5px 0;color:#50685a;font-size:13px}
+    .checkout-option,.checkout-choice{display:flex;align-items:center;gap:10px;padding:12px;margin:10px 0;background:#fff;border:1px solid #d7e2db;border-radius:14px;text-align:right;line-height:1.6;color:#234331}
+    .checkout-choice input{width:20px;height:20px;flex:none;accent-color:#2e8b57}.checkout-option{flex-direction:column;align-items:stretch}.checkout-option button,#forgetDetails{border:1px solid #bed7c5;border-radius:12px;background:#eef6ef;color:#16482a;padding:11px;cursor:pointer}.checkout-option span{font-size:13px}#checkoutError{color:#b32626;font-weight:800}
     *{ box-sizing:border-box; }
 
     body{
@@ -373,6 +376,7 @@
   </div>
 
   <form id="orderForm">
+    <div class="checkout-guide"><strong>بيانات التوصيل</strong><p>عبّي التفاصيل مرة واحدة، وسنتواصل معك قبل التوصيل.</p></div>
 
     <div class="field">
       <label>الاسم الكامل</label>
@@ -420,7 +424,7 @@
         <option value="الناصرة وضواحيها">الناصرة وضواحيها</option>
         <option value="المثلث">المثلث</option>
         <option value="المركز">المركز</option>
-        <option value="الجولان / الهضبه">الجولان / الهضبه</option>
+        <option value="الجولان / الهضبة">الجولان / الهضبة</option>
       </select>
     </div>
 
@@ -434,6 +438,15 @@
       <textarea id="notes" placeholder="مثال: الاتصال قبل الوصول، مدخل خلفي..."></textarea>
     </div>
 
+    <div class="checkout-option">
+      <button type="button" id="locationBtn">📍 إضافة موقعي الحالي للتوصيل (اختياري)</button>
+      <span id="locationText" role="status">أضف الموقع فقط إذا كنت في عنوان التسليم.</span>
+      <button type="button" id="removeLocation" hidden>إزالة الموقع</button>
+    </div>
+    <label class="checkout-choice"><input type="checkbox" id="rememberDetails"> احفظ بيانات التوصيل على هذا الجهاز للطلبات القادمة</label>
+    <button type="button" id="forgetDetails" hidden>حذف البيانات المحفوظة من الجهاز</button>
+    <label class="checkout-choice"><input type="checkbox" id="whatsappConsent"> موافق على تلقي تأكيد هذا الطلب على واتساب</label>
+    <p id="checkoutError" role="alert"></p>
     <button id="submitBtn" type="submit" class="btn-main">
       تأكيد الطلب
     </button>
@@ -452,12 +465,13 @@
 
 </div>
 
+<script src="/shop-policy.js"></script>
 <script>
   let cart = {};
 
-  const MIN_ORDER_TOTAL = 200;
-  const FREE_DELIVERY_FROM = 300;
-  const DELIVERY_FEE = 40;
+  let MIN_ORDER_TOTAL = 200;
+  let FREE_DELIVERY_FROM = 300;
+  let DELIVERY_FEE = 40;
 
   const elRegion = document.getElementById('deliveryRegion');
   const cartBox = document.getElementById('cartBox');
@@ -603,6 +617,7 @@
     const entries = Object.entries(cart || {});
     const items = entries.map(([key, item]) => ({ key, ...item }));
 
+    submitBtn.disabled = !policyLoaded || !Shop.policy.accepting || !items.length || calculateTotals(items).subtotal < MIN_ORDER_TOTAL || submitting;
     if(!items.length){
       cartBox.innerHTML = `
         <div class="empty-box">
@@ -701,8 +716,30 @@
   }
 });
 
+  let policyLoaded=false, submitting=false, locationData=null;
+  let lastBody=null, requestId=null;
+  const checkoutError=document.getElementById('checkoutError');
+  const remember=document.getElementById('rememberDetails');
+  const detailsKey='sandalaDeliveryDetails';
+  const detailsFields={name:elName,phone:elPhone,phone2:elPhone2,country:elCountry,address:elAddress,deliveryRegion:elRegion};
+  try{
+    const saved=JSON.parse(localStorage.getItem(detailsKey)||'null');
+    if(saved){for(const [key,input] of Object.entries(detailsFields))input.value=saved[key]||'';remember.checked=true;document.getElementById('forgetDetails').hidden=false;}
+  }catch{}
+  document.getElementById('forgetDetails').onclick=()=>{localStorage.removeItem(detailsKey);remember.checked=false;document.getElementById('forgetDetails').hidden=true;for(const input of Object.values(detailsFields))input.value='';};
+  remember.onchange=()=>{if(!remember.checked){localStorage.removeItem(detailsKey);document.getElementById('forgetDetails').hidden=true;}};
+  document.getElementById('locationBtn').onclick=()=>{
+    const msg=document.getElementById('locationText');
+    if(!navigator.geolocation){msg.textContent='تحديد الموقع غير متاح. يمكنك متابعة الطلب بالعنوان.';return;}
+    msg.textContent='جاري تحديد الموقع…';
+    navigator.geolocation.getCurrentPosition(p=>{locationData={locationLat:p.coords.latitude,locationLng:p.coords.longitude};msg.textContent='تم إضافة الموقع ✅';document.getElementById('removeLocation').hidden=false;},()=>{msg.textContent='لم نتمكن من تحديد موقعك. يمكنك متابعة الطلب بالعنوان.';},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  };
+  document.getElementById('removeLocation').onclick=()=>{locationData=null;document.getElementById('locationText').textContent='لم يتم إضافة موقع.';document.getElementById('removeLocation').hidden=true;};
+
   form.addEventListener('submit', async (e)=>{
     e.preventDefault();
+    if(submitting||!policyLoaded||!Shop.policy.accepting)return;
+    checkoutError.textContent='';
 
     const items = Object.values(cart || {});
 
@@ -727,7 +764,10 @@
       address: (elAddress.value || '').trim(),
       notes: (elNotes.value || '').trim(),
       deliveryRegion: elRegion.value,
-      items
+      items,
+      expectedTotal:totalsCheck.grandTotal,
+      whatsappConsent:document.getElementById('whatsappConsent').checked,
+      ...(locationData||{})
     };
 
     if(!order.name || !order.phone || !order.country || !order.address || !order.deliveryRegion){
@@ -745,6 +785,10 @@
       return;
     }
 
+    const bodySignature=JSON.stringify(order);
+    if(lastBody!==bodySignature){requestId=Shop.id();lastBody=bodySignature;}
+    order.requestId=requestId;
+    submitting=true;
     submitBtn.disabled = true;
     submitBtn.textContent = 'جاري إرسال الطلب...';
 
@@ -758,6 +802,8 @@
       const data = await res.json().catch(()=>({}));
 
       if(res.ok && data.success){
+        if(remember.checked){try{localStorage.setItem(detailsKey,JSON.stringify(Object.fromEntries(Object.entries(detailsFields).map(([key,input])=>[key,input.value]))));}catch{}}
+        else localStorage.removeItem(detailsKey);
         localStorage.removeItem('cart');
         cart = {};
 
@@ -769,18 +815,28 @@
 
         window.scrollTo({ top:0, behavior:'smooth' });
       }else{
-        alert(data?.error || 'حدث خطأ بإرسال الطلب');
+        checkoutError.textContent=data?.error || 'حدث خطأ بإرسال الطلب';
       }
     }catch(err){
       console.error(err);
-      alert('مشكلة اتصال بالسيرفر');
+      checkoutError.textContent='مشكلة اتصال. حاول مرة أخرى من نفس الصفحة حتى لا يتكرر تسجيل الطلب.';
     }finally{
-      submitBtn.disabled = false;
+      submitting=false;
+      submitBtn.disabled = !policyLoaded || !Shop.policy.accepting || calculateTotals(Object.values(cart)).subtotal < MIN_ORDER_TOTAL;
       submitBtn.textContent = 'تأكيد الطلب';
     }
   });
 
   loadCart();
+  (async()=>{
+    try{
+      const policy=await Shop.load();
+      MIN_ORDER_TOTAL=policy.minOrder;FREE_DELIVERY_FROM=policy.freeFrom;DELIVERY_FEE=policy.deliveryFee;
+      policyLoaded=true;
+      if(!policy.accepting)checkoutError.textContent='الطلبات مغلقة مؤقتًا. تواصل معنا.';
+    }catch(e){checkoutError.textContent='تعذّر تحميل سياسة التوصيل. حدّث الصفحة.';}
+    renderCart();
+  })();
 </script>
 
 </body>

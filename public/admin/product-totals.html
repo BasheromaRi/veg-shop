@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>إحصائيات المنتجات</title>
   <link rel="stylesheet" href="/styles.css" />
   <style>
@@ -80,7 +80,8 @@
     <div id="list" class="grid">تحميل...</div>
   </div>
 
-  <script>
+  <script src="/shop-policy.js"></script>
+<script>
     const list = document.getElementById('list');
     const grandTotalBox = document.getElementById('grandTotalBox');
 
@@ -106,14 +107,15 @@
           return sum + ((Number(i.price) || 0) * (Number(i.qty) || 0));
         }, 0));
 
-        const delivery = subtotal >= 300 ? 0 : 40;
-        grandTotal += subtotal + delivery;
+        if(order.status!=='cancelled')grandTotal += Shop.orderTotal(order).total;
       });
 
       return Math.round(grandTotal);
     }
 
+    let loadSequence=0;
     async function loadTotals(){
+      const sequence=++loadSequence;
       list.textContent = 'تحميل...';
       grandTotalBox.textContent = 'المجموع الكلي للدفع: جاري الحساب...';
 
@@ -121,26 +123,14 @@
         const regionParam = selectedRegions.join(',');
         const url = `/api/reports/totals?status=${encodeURIComponent(currentStatus)}&region=${encodeURIComponent(regionParam)}`;
 
-        const [totalsRes, ordersRes] = await Promise.all([
-          fetch(url, { credentials:'include' }),
-          fetch('/api/orders', { credentials:'include' })
-        ]);
-
-        if(!totalsRes.ok || !ordersRes.ok){
-          if(totalsRes.status===401 || ordersRes.status===401){
-            window.location.href='/login.html';
-            return;
-          }
-          list.textContent = 'خطأ في تحميل الإحصائيات';
-          grandTotalBox.textContent = 'المجموع الكلي للدفع: ₪0';
-          return;
+        const totalsRes=await fetch(url,{credentials:'include',cache:'no-store'});
+        if(!totalsRes.ok){
+          if(totalsRes.status===401){location.href='/login.html';return;}
+          throw new Error('خطأ في تحميل الإحصائيات');
         }
-
-        const data = await totalsRes.json().catch(()=>({}));
-        const orders = await ordersRes.json().catch(()=>[]);
-
-        const totalPay = calcOrdersGrandTotal(orders);
-        grandTotalBox.textContent = `المجموع الكلي للدفع: ₪${totalPay}`;
+        const data=await totalsRes.json();
+        if(sequence!==loadSequence)return;
+        grandTotalBox.textContent='المجموع المتوقع للدفع (بدون الملغي): ₪'+data.grandTotal+' | عدد الطلبات: '+data.orderCount;
 
         const totals = data.totals || [];
 
@@ -152,17 +142,18 @@
         list.innerHTML = totals.map(t => `
           <div class="item">
             <div>
-              <div class="name">${t.name}</div>
+              <div class="name">${String(t.name??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}</div>
               <div class="muted">${unitLabel(t.unitType)}</div>
             </div>
-            <div class="qty">${Math.floor(Number(t.totalQty || 0))} ${unitLabel(t.unitType)}</div>
+            <div class="qty">${Number(Number(t.totalQty || 0).toFixed(2))} ${unitLabel(t.unitType)}</div>
           </div>
         `).join('');
 
       }catch(e){
+        if(sequence!==loadSequence)return;
         console.error(e);
         list.textContent = 'مشكلة اتصال بالسيرفر';
-        grandTotalBox.textContent = 'المجموع الكلي للدفع: ₪0';
+        grandTotalBox.textContent = 'المجموع غير متاح حاليًا';
       }
     }
 

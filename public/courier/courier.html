@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>طلبات الشليح</title>
   <link rel="stylesheet" href="/styles.css" />
 
@@ -452,6 +452,8 @@
     button{
       font-size:16px !important;
     }
+    .grid.large-cards{grid-template-columns:1fr!important}.driver-tools{background:#fff;border:1px solid #d8e5dc;padding:14px;border-radius:18px;margin-bottom:12px}.driver-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.driver-toolbar label{flex:1;min-width:120px;font-size:13px;color:#50695a}.driver-toolbar select{display:block;width:100%;margin-top:6px;border:1px solid #d7e2db;border-radius:12px;padding:10px;font-size:16px;background:white}.driver-toolbar button{width:auto;min-height:43px}.driver-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.driver-metrics div{background:#eaf5ed;border-radius:12px;padding:10px;color:#2a5941;font-size:12px;font-weight:700;text-align:center;overflow-wrap:anywhere}.driver-metrics strong{display:block;font-size:20px;margin-top:6px;color:#163e29}.driver-tools p{margin-bottom:0}.driver-map{background:#e7efff;border:1px solid #b7cbed;color:#244e8c}.driver-payment{padding:10px;background:#eff8f0;border:1px solid #c4dfc9;border-radius:12px;margin-top:12px}.driver-payment button{width:100%;margin-top:7px}.driver-payment strong{font-size:15px;color:#20512d}.card{min-width:0;overflow-wrap:anywhere}.actions button:disabled{opacity:.45;cursor:not-allowed}
+    @media(max-width:480px){.driver-metrics strong{font-size:17px}.driver-toolbar label{min-width:110px}.driver-toolbar .btn{flex:1}.driver-payment{padding:8px}.driver-payment strong{font-size:12px}}
   </style>
 </head>
 
@@ -488,8 +490,14 @@
     </button>
   </div>
 
-  <div class="page-note">
-    هنا تظهر فقط الطلبات التي اختارها المسؤول للتوصيل.
+  <div class="driver-tools">
+    <div class="driver-toolbar">
+      <label>البلد<select id="driverTown"><option value="">كل البلدان</option></select></label>
+      <label>المنطقة<select id="driverRegion"><option value="">كل المناطق</option></select></label>
+      <button class="btn btn-light" id="driverRefresh" type="button">↻ تحديث</button><button class="btn btn-light" id="driverLayout" type="button">بطاقة كبيرة</button>
+    </div>
+    <div class="driver-metrics"><div>باقي للتسليم<strong id="driverRemaining">—</strong></div><div>مبلغ متوقع<strong id="driverExpected">—</strong></div><div>محصّل مسجّل اليوم<strong id="driverPaid">—</strong></div></div>
+    <p class="muted">المجموع المحصّل لجميع طلباتك اليوم. سجّل الدفع بعد التسليم فقط عند استلام المبلغ فعلًا.</p>
   </div>
 
   <div id="ordersCount" class="countBox">
@@ -501,6 +509,7 @@
   </div>
 </div>
 
+<script src="/shop-policy.js"></script>
 <script>
   const FREE_DELIVERY_FROM = 300;
   const DELIVERY_FEE = 40;
@@ -614,9 +623,7 @@
       return `• ${i.name} — ${i.qty} ${i.unitType === 'bag' ? 'كيس' : 'كغم'} — ₪${line}`;
     }).join('\n');
 
-    const subtotal = calcTotal(order.items || []);
-    const delivery = subtotal >= FREE_DELIVERY_FROM ? 0 : DELIVERY_FEE;
-    const grand = money(subtotal + delivery);
+    const {subtotal,delivery,total:grand}=Shop.orderTotal(order);
 
     return `مرحبا 👋
 أنا الشليح تبع خيرات صندله 🚚
@@ -633,26 +640,36 @@ ${items}
 📍 ابعت الموقع (Location) على الواتساب لتنسيق التوصيل.`;
   }
 
-  function matchesSearch(order, text){
-    if (!text) return true;
-
-    const t = String(text || '')
-      .toLowerCase()
-      .replace('#','')
-      .trim();
-
-    const hay = `
-      ${order.id || ''}
-      ${order.name || ''}
-      ${order.phone || ''}
-      ${order.phone2 || ''}
-      ${order.country || ''}
-      ${order.address || ''}
-      ${order.deliveryRegion || ''}
-    `.toLowerCase();
-
-    return hay.includes(t);
+  function matchesSearch(order,text){
+    const t=Shop.normalize(text).replace(/^#/,'');
+    return !t||Shop.normalize([order.id,order.name,order.phone,order.phone2,order.country,order.address,order.deliveryRegion].join(' ')).includes(t);
   }
+  const town=document.getElementById('driverTown'),region=document.getElementById('driverRegion');
+  function fillDriverFilters(){
+    for(const [select,key,label] of [[town,'country','كل البلدان'],[region,'deliveryRegion','كل المناطق']]){
+      const prev=select.value;const values=[...new Set(orders.map(o=>String(o[key]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+      select.replaceChildren(new Option(label,''),...values.map(v=>new Option(v,v)));
+      if(values.includes(prev))select.value=prev;
+    }
+  }
+  function driverArea(o){return (!town.value||String(o.country||'').trim()===town.value)&&(!region.value||String(o.deliveryRegion||'').trim()===region.value);}
+  function localDay(value){return new Date(value).toLocaleDateString('en-CA',{timeZone:'Asia/Jerusalem'});}
+  function driverMetrics(){
+    const pending=orders.filter(o=>o.status==='out_for_delivery'&&driverArea(o));
+    const paidToday=orders.filter(o=>o.paidAt&&localDay(o.paidAt)===localDay(Date.now()));
+    document.getElementById('driverRemaining').textContent=pending.length;
+    document.getElementById('driverExpected').textContent='₪'+pending.reduce((n,o)=>n+Shop.orderTotal(o).total,0);
+    document.getElementById('driverPaid').textContent='₪'+paidToday.reduce((n,o)=>n+Number(o.paidAmount||0),0);
+  }
+  town.onchange=region.onchange=render;
+  document.getElementById('driverRefresh').onclick=fetchOrders;
+  document.getElementById('driverLayout').onclick=()=>{const large=list.classList.toggle('large-cards');document.getElementById('driverLayout').textContent=large?'بطاقتان':'بطاقة كبيرة';};
+  window.recordCash=async id=>{
+    const order=orders.find(o=>o.id===id);if(!order)return;
+    if(!confirm('هل استلمت فعليًا مبلغ ₪'+Shop.orderTotal(order).total+' من الزبون؟'))return;
+    try{await Shop.api('/api/courier/orders/'+id+'/paid','PUT',{});await fetchOrders();}
+    catch(e){alert(e.message);fetchOrders();}
+  };
 
   function matchesFilter(order){
     if (currentFilter === 'all') return true;
@@ -664,7 +681,7 @@ ${items}
 
     try{
       const res = await fetch(
-        `/api/courier/orders?status=${encodeURIComponent(currentFilter)}`,
+        '/api/courier/orders?status=all',
         {
           credentials:'include'
         }
@@ -692,6 +709,7 @@ ${items}
         items:safeItems(o.items)
       }));
 
+      fillDriverFilters();
       render();
 
     }catch(err){
@@ -711,7 +729,10 @@ ${items}
 
     const filtered = orders
       .filter(matchesFilter)
-      .filter(o => matchesSearch(o, searchText));
+      .filter(driverArea)
+      .filter(o => matchesSearch(o, searchText))
+      .sort((a,b)=>String(a.country||'').localeCompare(String(b.country||''),'ar')||a.id-b.id);
+    driverMetrics();
 
     ordersCount.textContent =
       `عدد الطلبات: ${filtered.length}`;
@@ -728,11 +749,7 @@ ${items}
 
     list.innerHTML = filtered.map(o => {
 
-      const subtotal = calcTotal(o.items || []);
-      const delivery =
-        subtotal >= FREE_DELIVERY_FROM ? 0 : DELIVERY_FEE;
-
-      const grand = money(subtotal + delivery);
+      const {subtotal,delivery,total:grand}=Shop.orderTotal(o);
 
       const phoneClean = normalizePhoneForWA(o.phone);
       const phoneCall = normalizePhone(o.phone);
@@ -860,6 +877,8 @@ ${items}
 
           </div>
 
+          <div class="row"><div class="label">المنطقة</div><div class="addr">${esc(o.deliveryRegion||'—')}</div></div>
+          ${o.notes?`<div class="row"><div class="label">ملاحظات</div><div class="addr">${esc(o.notes)}</div></div>`:''}
           <div class="items">
 
             <div class="items-title">
@@ -921,7 +940,14 @@ ${items}
 
           </div>
 
+          <div class="driver-payment">
+            <strong>${o.paidAt?'✅ تم تسجيل ₪'+esc(o.paidAmount):o.status==='done'?'تم التسليم · لم يُسجّل دفع':'المطلوب تحصيله: ₪'+esc(grand)}</strong>
+            ${o.status==='done'&&!o.paidAt?`<button type="button" class="btn btn-green" onclick="recordCash(${esc(o.id)})">💵 استلمت المبلغ</button>`:''}
+            ${o.deliveryFee==null?'<div class="muted">رسوم قديمة تقديرية؛ راجع المسؤول عند الاختلاف.</div>':''}
+          </div>
           <div class="actions">
+            <a class="btn driver-map" target="_blank" rel="noopener" href="${esc(Shop.mapLink(o))}">📍 ${o.locationLat!=null?'الموقع':'بحث العنوان'}</a>
+            ${o.phone2?`<a class="btn btn-call" href="tel:${normalizePhone(o.phone2)}">📞 الهاتف 2</a>`:''}
 
             ${
               waWithText
@@ -993,7 +1019,7 @@ ${items}
             <button
               class="btn btn-blue"
               type="button"
-              onclick="markDelivered(${esc(o.id)})"
+              onclick="markDelivered(${esc(o.id)})" ${o.status!=='out_for_delivery'?'disabled':''}
             >
               ✅ تم التسليم
             </button>
@@ -1001,7 +1027,7 @@ ${items}
             <button
               class="btn btn-red"
               type="button"
-              onclick="toggleCancelBox(${esc(o.id)})"
+              onclick="toggleCancelBox(${esc(o.id)})" ${o.status!=='out_for_delivery'?'disabled':''}
             >
               ❌ ملغي
             </button>
@@ -1073,6 +1099,7 @@ ${items}
   };
 
   window.markDelivered = async function(id){
+    if(!confirm('هل تم تسليم الطلب للزبون؟'))return;
     try{
 
       const res = await fetch(
@@ -1182,7 +1209,7 @@ ${items}
         currentFilter =
           btn.dataset.filter;
 
-        fetchOrders();
+        render();
       });
     });
 

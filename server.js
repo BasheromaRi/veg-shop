@@ -1,7 +1,6 @@
 console.log('SERVER FILE LOADED');
 
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
 const session = require('express-session');
 const SQLiteStore = require('connect-sqlite3')(session);
@@ -10,6 +9,7 @@ const multer = require('multer');
 const sharp = require('sharp');
 const sqlite3 = require('sqlite3').verbose();
 
+const {makeCore, STATUSES, fail, safeItems: parseItems, subtotal, totals: orderTotals, normalizeRegion, validateSettings, clean} = require('./shop-core');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -31,79 +31,7 @@ const db = new sqlite3.Database(dbPath, (err) => {
   else console.log('Connected to SQLite DB:', dbPath);
 });
 
-function safeJson(s) {
-  try {
-    if (!s) return [];
-    return JSON.parse(s);
-  } catch {
-    return [];
-  }
-}
-
-function ensureOrderColumns() {
-  db.all(`PRAGMA table_info(orders)`, [], (err, cols) => {
-    if (err) {
-      console.error('PRAGMA error', err);
-      return;
-    }
-
-    const names = new Set((cols || []).map((c) => c.name));
-
-    const addCol = (sql) =>
-      db.run(sql, (e) => {
-        if (e && !String(e.message || '').includes('duplicate column name')) {
-          console.error('ALTER error:', e.message);
-        }
-      });
-
-    if (!names.has('phone2')) {
-      addCol(`ALTER TABLE orders ADD COLUMN phone2 TEXT DEFAULT ''`);
-    }
-
-    if (!names.has('notes')) {
-      addCol(`ALTER TABLE orders ADD COLUMN notes TEXT DEFAULT ''`);
-    }
-
-    if (!names.has('assignedToCourier')) {
-      addCol(`ALTER TABLE orders ADD COLUMN assignedToCourier INTEGER DEFAULT 0`);
-    }
-
-    if (!names.has('cancelReason')) {
-      addCol(`ALTER TABLE orders ADD COLUMN cancelReason TEXT DEFAULT ''`);
-    }
-
-    if (!names.has('deliveryRegion')) {
-      addCol(`ALTER TABLE orders ADD COLUMN deliveryRegion TEXT DEFAULT ''`);
-    }
-  });
-}
-
-function ensureProductColumns() {
-  db.all(`PRAGMA table_info(products)`, [], (err, cols) => {
-    if (err) {
-      console.error('PRAGMA products error', err);
-      return;
-    }
-
-    const names = new Set((cols || []).map((c) => c.name));
-
-    const addCol = (sql) =>
-      db.run(sql, (e) => {
-        if (e && !String(e.message || '').includes('duplicate column name')) {
-          console.error('ALTER products error:', e.message);
-        }
-      });
-
-    if (!names.has('onCampaign')) {
-      addCol(`ALTER TABLE products ADD COLUMN onCampaign INTEGER DEFAULT 0`);
-    }
-
-    if (!names.has('qtyStep')) {
-      addCol(`ALTER TABLE products ADD COLUMN qtyStep INTEGER DEFAULT 1`);
-    }
-  });
-}
-
+const core = makeCore(db);
 db.serialize(() => {
   db.run(`CREATE TABLE IF NOT EXISTS products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,20 +77,18 @@ db.serialize(() => {
     updatedAt TEXT
   )`);
 
-  ensureOrderColumns();
-  ensureProductColumns();
-  console.log('✅ DB tables ensured + migrations checked');
+
 });
 
 /* ================== USERS ================== */
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-const ADMIN_PASS = process.env.ADMIN_PASS || 'Q1azP0lm';
-const COURIER_PIN = process.env.COURIER_PIN || '7788';
+const ADMIN_PASS = process.env.ADMIN_PASS;
+const COURIER_PIN = process.env.COURIER_PIN;
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID = '795056938';
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '795056938';
 
-const MIN_ORDER_TOTAL = 200;
+
 
 /* ================== WHATSAPP CLOUD API ================== */
 const WHATSAPP_TOKEN = process.env.WHATSAPP_TOKEN;
@@ -172,7 +98,7 @@ const WHATSAPP_TEMPLATE_LANG = process.env.WHATSAPP_TEMPLATE_LANG || 'ar';
 const WHATSAPP_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v23.0';
 
 /* ================== MIDDLEWARE ================== */
-app.use(cors({ origin: true, credentials: true }));
+// All storefront and dashboard calls are same-origin; do not expose credentialed APIs cross-origin.
 app.use(express.json());
 app.set('trust proxy', 1);
 
@@ -184,7 +110,7 @@ app.use(
       db: 'sessions.sqlite',
       table: 'sessions',
     }),
-    secret: process.env.SESSION_SECRET || 'veg-shop-secret',
+    secret: process.env.SESSION_SECRET || require('node:crypto').randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     cookie: {
@@ -204,7 +130,7 @@ function noCache(req, res, next) {
 }
 
 /* ================== STATIC ================== */
-app.use(express.static(path.join(__dirname, 'public')));
+
 
 app.use('/uploads', express.static(UPLOADS_DIR, {
   maxAge: '30d',
@@ -216,7 +142,7 @@ app.use('/uploads', express.static(UPLOADS_DIR, {
 app.post('/api/login', (req, res) => {
   const { username, password } = req.body;
 
-  if (username === ADMIN_USER && password === ADMIN_PASS) {
+  if (ADMIN_PASS && username === ADMIN_USER && password === ADMIN_PASS) {
     req.session.isAdmin = true;
     return res.json({ success: true });
   }
@@ -242,7 +168,7 @@ app.get('/api/me', (req, res) => {
 app.post('/api/courier/login', (req, res) => {
   const { pin } = req.body;
 
-  if (String(pin || '').trim() === String(COURIER_PIN)) {
+  if (COURIER_PIN && String(pin || '').trim() === String(COURIER_PIN)) {
     req.session.isCourier = true;
     return res.json({ success: true });
   }
@@ -285,6 +211,8 @@ app.get('/admin/campaigns', (req, res) => {
   res.sendFile(path.join(ADMIN_DIR, 'campaigns.html'));
 });
 
+app.get('/admin/operations', (req,res)=>res.sendFile(path.join(ADMIN_DIR,'operations.html')));
+
 app.get('/admin/product-totals', (req, res) => {
   res.sendFile(path.join(ADMIN_DIR, 'product-totals.html'));
 });
@@ -302,7 +230,7 @@ app.get('/courier', noCache, requireCourier, (req, res) => {
 function apiGuard(req, res, next) {
   if (req.path.startsWith('/uploads')) return next();
 
-  if (req.method === 'GET' && req.path === '/products') return next();
+  if (req.method === 'GET' && ['/products','/shop-settings'].includes(req.path)) return next();
   if (req.method === 'POST' && req.path === '/orders') return next();
   if (req.method === 'GET' && req.path === '/campaigns/active') return next();
 
@@ -320,6 +248,8 @@ function apiGuard(req, res, next) {
 }
 
 app.use('/api', apiGuard);
+app.use('/courier/courier.html', noCache, requireCourier);
+app.use(express.static(path.join(__dirname, 'public')));
 
 /* ================== MULTER ================== */
 const storage = multer.memoryStorage();
@@ -353,7 +283,7 @@ app.get('/api/products', (req, res) => {
       });
 
       res.json(products.map((p) => ({
-        ...p,
+        ...((req.session?.isAdmin) ? p : (({cost,stockQty,...publicFields})=>publicFields)(p)),
         images: map[p.id] || []
       })));
     });
@@ -530,7 +460,7 @@ async function sendTelegramMessage(text) {
 
     if (!res.ok) {
       const data = await res.text();
-      console.error('Telegram send failed:', data);
+      console.error('Telegram send failed:', res.status);
     }
   } catch (err) {
     console.error('Telegram error:', err);
@@ -617,192 +547,132 @@ async function sendWhatsAppOrderConfirmation({ phone, name, orderId, total }) {
     const data = await res.text();
 
     if (!res.ok) {
-      console.error('WhatsApp send failed:', data);
+      console.error('WhatsApp send failed:', res.status);
       return;
     }
 
-    console.log('WhatsApp message sent:', data);
+    console.log('WhatsApp confirmation accepted');
   } catch (err) {
     console.error('WhatsApp error:', err);
   }
 }
 
 /* ================== ORDERS ================== */
-app.get('/api/orders', (req, res) => {
-  db.all('SELECT * FROM orders ORDER BY id DESC', [], (err, rows) => {
-    if (err) return res.status(500).json({ error: 'DB error' });
-
-    res.json(rows.map((o) => ({
-      ...o,
-      items: safeJson(o.items)
-    })));
-  });
+app.get('/api/orders', async (req,res)=> {
+  try {res.json((await core.all('SELECT * FROM orders ORDER BY id DESC')).map(o=>core.orderView(o)));}
+  catch(e){ apiError(res,e); }
+});
+function apiError(res,e){
+  if(!e.status) console.error('API error:',e.message);
+  return res.status(e.status||500).json({error:e.status?e.message:'حدث خطأ بالسيرفر'});
+}
+app.get('/api/shop-settings', async (req,res)=>{
+  try{noCache(req,res,()=>{});res.json(await core.settings());}catch(e){apiError(res,e);}
+});
+app.put('/api/shop-settings', async(req,res)=>{
+  try{
+    const settings=validateSettings(req.body);
+    await core.run('UPDATE shop_settings SET value=? WHERE id=1',[JSON.stringify(settings)]);
+    await core.log('settings_changed'); res.json(settings);
+  }catch(e){apiError(res,e);}
+});
+async function submitOrder(req,res,manual=false){
+  try{
+    const result=await core.createOrder(req.body||{},manual);
+    if(!result.repeated){
+      const {o,orderId}=result;
+      const itemsText=o.items.map(i=>`• ${i.name} — ${i.qty} ${i.unitType==='bag'?'كيس':'كغم'} — ₪${Math.round(i.price*i.qty)}`).join('\n');
+      const location=o.lat!=null?`\n📍 موقع التسليم: https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`:'';
+      sendTelegramMessage(`🆕 طلب جديد #${orderId}\n👤 ${o.name}\n📞 ${o.phone} / ${o.phone2||'-'}\n📍 ${o.country} — ${o.deliveryRegion}\n🏠 ${o.address}${location}\n📝 ${o.notes||'-'}\n\n🛒 المنتجات:\n${itemsText}\n\nالمجموع قبل التوصيل: ₪${o.sub}\nالتوصيل: ₪${o.fee}\nالمجموع الكلي: ₪${o.total}`);
+      if(o.consent) sendWhatsAppOrderConfirmation({phone:o.phone,name:o.name,orderId,total:o.total});
+    }
+    res.json({success:true,orderId:result.orderId,repeated:result.repeated});
+  }catch(e){apiError(res,e);}
+}
+app.post('/api/orders', (req,res)=>submitOrder(req,res));
+app.post('/api/orders/manual', (req,res)=>submitOrder(req,res,true));
+app.put('/api/orders/bulk-assign', async(req,res)=>{
+  try{res.json({success:true,changes:await core.bulkAssign(req.body.ids)});}catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/packed', async(req,res)=>{
+  try{
+    const r=await core.run("UPDATE orders SET packedAt=? WHERE id=? AND status NOT IN ('done','cancelled')",[req.body.packed===true?new Date().toISOString():null,req.params.id]);
+    if(!r.changes)fail('الطلب غير متاح للتجهيز',409);
+    await core.log(req.body.packed===true?'packed':'unpacked',[Number(req.params.id)]);res.json({success:true});
+  }catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/paid', async(req,res)=>{
+  try{await core.markPaid(req.params.id,false);res.json({success:true});}catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/unpaid', async(req,res)=>{
+  try{await core.run('UPDATE orders SET paidAt=NULL,paidAmount=NULL WHERE id=?',[req.params.id]);await core.log('cash_reversed',[Number(req.params.id)]);res.json({success:true});}catch(e){apiError(res,e);}
+});
+app.get('/api/operations/log', async(req,res)=>{
+  try{res.json(await core.all('SELECT * FROM operations_log ORDER BY id DESC LIMIT 100'));}catch(e){apiError(res,e);}
+});
+app.get('/api/operations/backup', async(req,res)=>{
+  try{
+    const snapshot={version:1,exportedAt:new Date().toISOString(),settings:await core.settings()};
+    for(const table of ['products','product_images','orders','campaigns','operations_log'])snapshot[table]=await core.all('SELECT * FROM '+table);
+    snapshot.orders=snapshot.orders.map(({requestId,requestHash,...o})=>o);
+    noCache(req,res,()=>{});res.attachment('sandala-backup-'+new Date().toISOString().slice(0,10)+'.json').json(snapshot);
+  }catch(e){apiError(res,e);}
+});
+app.put('/api/products/:id/business',async(req,res)=>{
+  try{
+    const {cost,stockQty}=req.body;
+    if([cost,stockQty].some(n=>n!==null&&(typeof n!=='number'||!Number.isFinite(n)||n<0)))fail('قيمة المخزون أو التكلفة غير صحيحة');
+    await core.run('UPDATE products SET cost=?,stockQty=? WHERE id=?',[cost,stockQty,req.params.id]);await core.log('product_cost_stock');res.json({success:true});
+  }catch(e){apiError(res,e);}
 });
 
-app.post('/api/orders', (req, res) => {
-  const { items, phone, phone2, country, address, name, notes, deliveryRegion } = req.body;
-
-  const safeItems = Array.isArray(items) ? items : [];
-
-  const cleanSubtotal = Math.round(
-    safeItems.reduce((sum, i) => {
-      const price = Number(i.price) || 0;
-      const qty = Number(i.qty) || 0;
-      return sum + (price * qty);
-    }, 0)
-  );
-
-  if (cleanSubtotal < MIN_ORDER_TOTAL) {
-    return res.status(400).json({
-      error: `عشان نوصلك الطلب، الحد الأدنى للطلب هو ₪${MIN_ORDER_TOTAL}. المجموع الحالي ₪${cleanSubtotal}. زِد منتجات للطلب وكمل معنا 🌿`
+app.put('/api/orders/:id/status',async(req,res)=>{
+  try{
+    const {status,cancelReason}=req.body;
+    if(!STATUSES.includes(status))fail('الحالة غير صالحة');
+    if(status==='cancelled'&&!clean(cancelReason))fail('اكتب سبب الإلغاء');
+    const r=await core.run("UPDATE orders SET status=?,cancelReason=? WHERE id=? AND (paidAt IS NULL OR ?='done')",[status,status==='cancelled'?clean(cancelReason,500):'',req.params.id,status]);
+    if(!r.changes)fail('الطلب غير موجود أو دُفع؛ ألغِ تسجيل الدفعة أولًا',409);
+    await core.log('status_'+status,[Number(req.params.id)]);res.json({success:true});
+  }catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/region',async(req,res)=>{
+  try{await core.run('UPDATE orders SET deliveryRegion=? WHERE id=?',[normalizeRegion(req.body.deliveryRegion),req.params.id]);res.json({success:true});}catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/edit',async(req,res)=>{
+  try{
+    const old=await core.get('SELECT * FROM orders WHERE id=?',[req.params.id]);
+    if(!old||old.paidAt)fail('لا يمكن تعديل طلب مدفوع. ألغِ تسجيل الدفع أولًا.',409);
+    const {name,phone,phone2,country,address,notes,deliveryRegion,items}=req.body;
+    if(!Array.isArray(items)||!items.length||items.some(i=>!clean(i?.name)||!Number.isFinite(Number(i.qty))||Number(i.qty)<=0||!Number.isFinite(Number(i.price))||Number(i.price)<0))fail('راجع المنتجات والكميات والأسعار');
+    const previous=parseItems(old.items);
+    const safe=items.map(i=>{
+      const known=previous.find(x=>x.name===i.name&&x.unitType===i.unitType);
+      return {name:clean(i.name),qty:Number(i.qty),price:Number(i.price),unitType:i.unitType==='bag'?'bag':'kg',...(known?.cost!=null?{cost:known.cost}:{})};
     });
-  }
-
-  db.run(
-    `INSERT INTO orders (name, phone, phone2, country, address, notes, deliveryRegion, items, status, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      name || '',
-      phone || '',
-      phone2 || '',
-      country || '',
-      address || '',
-      notes || '',
-      deliveryRegion || '',
-      JSON.stringify(safeItems),
-      'new',
-      new Date().toISOString(),
-    ],
-    function (err) {
-      if (err) return res.status(500).json({ error: 'DB error' });
-
-      const orderId = this.lastID;
-
-      const delivery = cleanSubtotal >= 300 ? 0 : 40;
-      const total = Math.round(cleanSubtotal + delivery);
-
-      const itemsText = safeItems.map(i => {
-        const unit = i.unitType === 'bag' ? 'كيس' : 'كغم';
-        const line = Math.round((Number(i.price) || 0) * (Number(i.qty) || 0));
-        return `• ${i.name} — ${i.qty} ${unit} — ₪${line}`;
-      }).join('\n');
-
-      const msg = `🆕 طلب جديد #${orderId}
-
-👤 الاسم: ${name || '-'}
-📞 الهاتف: ${phone || '-'}
-📞 هاتف إضافي: ${phone2 || '-'}
-📍 البلد: ${country || '-'}
-🗺️ المنطقة: ${deliveryRegion || '-'}
-🏠 العنوان: ${address || '-'}
-📝 ملاحظات: ${notes || '-'}
-
-🛒 المنتجات:
-${itemsText || '-'}
-
-💰 المجموع قبل التوصيل: ₪${cleanSubtotal}
-🚚 التوصيل: ${delivery === 0 ? 'مجاني ✅' : '₪40'}
-✅ المجموع الكلي: ₪${total}`;
-
-      sendTelegramMessage(msg);
-
-      sendWhatsAppOrderConfirmation({
-        phone,
-        name,
-        orderId,
-        total
-      });
-
-      res.json({ success: true, orderId });
+    const fee=subtotal(safe)>=(old.freeRule??300)?0:(old.feeRule??40);
+    const r=await core.run('UPDATE orders SET name=?,phone=?,phone2=?,country=?,address=?,notes=?,deliveryRegion=?,items=?,deliveryFee=?,packedAt=NULL WHERE id=? AND paidAt IS NULL',
+      [clean(name),clean(phone),clean(phone2),clean(country),clean(address,300),clean(notes,1000),normalizeRegion(deliveryRegion),JSON.stringify(safe),fee,req.params.id]);
+    if(!r.changes)fail('تغيرت حالة الطلب',409);
+    await core.log('edited',[Number(req.params.id)]);res.json({success:true,changes:r.changes});
+  }catch(e){apiError(res,e);}
+});
+app.delete('/api/orders/:id',async(req,res)=>{
+  try{
+    const r=await core.run('DELETE FROM orders WHERE id=? AND paidAt IS NULL',[req.params.id]);if(!r.changes)fail('الطلب غير موجود أو مدفوع',409);
+    await core.log('deleted',[Number(req.params.id)]);res.json({success:true});
+  }catch(e){apiError(res,e);}
+});
+app.put('/api/orders/:id/assign',async(req,res)=>{
+  try{
+    if(req.body.assigned===true){await core.bulkAssign([Number(req.params.id)]);}
+    else{
+      const r=await core.run("UPDATE orders SET assignedToCourier=0,status=CASE WHEN status='out_for_delivery' THEN 'contacted' ELSE status END WHERE id=? AND paidAt IS NULL",[req.params.id]);
+      if(!r.changes)fail('لا يمكن إزالة هذا الطلب من الشليح',409);
+      await core.log('unassigned',[Number(req.params.id)]);
     }
-  );
-});
-
-app.put('/api/orders/:id/status', (req, res) => {
-  const { status, cancelReason } = req.body;
-
-  db.run(
-    'UPDATE orders SET status = ?, cancelReason = ? WHERE id = ?',
-    [status, status === 'cancelled' ? (cancelReason || '') : '', req.params.id],
-    (err) => {
-      if (err) return res.status(500).json({ error: 'DB error' });
-      res.json({ success: true });
-    }
-  );
-});
-
-app.put('/api/orders/:id/region', (req, res) => {
-  const { deliveryRegion } = req.body;
-
-  db.run(
-    'UPDATE orders SET deliveryRegion = ? WHERE id = ?',
-    [deliveryRegion || '', req.params.id],
-    function (err) {
-      if (err) return res.status(500).json({ error: 'DB error' });
-      res.json({ success: true, changes: this.changes });
-    }
-  );
-});
-
-app.put('/api/orders/:id/edit', (req, res) => {
-  const id = req.params.id;
-  const { name, phone, phone2, country, address, notes, deliveryRegion, items } = req.body;
-
-  const safeItems = Array.isArray(items) ? items : [];
-
-  db.run(
-    `UPDATE orders
-     SET name = ?, phone = ?, phone2 = ?, country = ?, address = ?, notes = ?, deliveryRegion = ?, items = ?
-     WHERE id = ?`,
-    [
-      name || '',
-      phone || '',
-      phone2 || '',
-      country || '',
-      address || '',
-      notes || '',
-      deliveryRegion || '',
-      JSON.stringify(safeItems),
-      id
-    ],
-    function (err) {
-      if (err) return res.status(500).json({ error: 'DB error' });
-      res.json({ success: true, changes: this.changes });
-    }
-  );
-});
-
-app.delete('/api/orders/:id', (req, res) => {
-  db.run('DELETE FROM orders WHERE id = ?', [req.params.id], (err) => {
-    if (err) return res.status(500).json({ error: 'DB error' });
-    res.json({ success: true });
-  });
-});
-
-/* ================== ADMIN ASSIGN TO COURIER ================== */
-app.put('/api/orders/:id/assign', (req, res) => {
-  const assigned = req.body.assigned ? 1 : 0;
-  const id = req.params.id;
-
-  if (assigned) {
-    db.run(
-      'UPDATE orders SET assignedToCourier = 1, status = ? WHERE id = ?',
-      ['out_for_delivery', id],
-      function (err) {
-        if (err) return res.status(500).json({ error: 'DB error' });
-        res.json({ success: true, changes: this.changes });
-      }
-    );
-  } else {
-    db.run(
-      'UPDATE orders SET assignedToCourier = 0 WHERE id = ?',
-      [id],
-      function (err) {
-        if (err) return res.status(500).json({ error: 'DB error' });
-        res.json({ success: true, changes: this.changes });
-      }
-    );
-  }
+    res.json({success:true,changes:1});
+  }catch(e){apiError(res,e);}
 });
 
 /* ================== REPORTS ================== */
@@ -810,7 +680,7 @@ app.get('/api/reports/totals', (req, res) => {
   const status = String(req.query.status || 'all').trim();
   const region = String(req.query.region || 'all').trim();
 
-  let sql = 'SELECT status, deliveryRegion, items FROM orders';
+  let sql = 'SELECT status, deliveryRegion, items, deliveryFee FROM orders';
   const params = [];
   const where = [];
 
@@ -820,7 +690,8 @@ app.get('/api/reports/totals', (req, res) => {
   }
 
   if (region !== 'all') {
-    const regions = region.split(',').map(r => r.trim()).filter(Boolean);
+    const regions = region.split(',').map(normalizeRegion).filter(Boolean);
+    if(regions.includes('الجولان / الهضبة')) regions.push('الجولان / الهضبه','الجولان');
 
     if (regions.length === 1) {
       where.push('deliveryRegion = ?');
@@ -844,26 +715,26 @@ app.get('/api/reports/totals', (req, res) => {
     const map = new Map();
 
     for (const r of (rows || [])) {
-      const items = safeJson(r.items);
+      const items = parseItems(r.items);
 
       for (const it of items) {
         const name = String(it.name || '').trim();
         const unitType = (it.unitType === 'bag') ? 'bag' : 'kg';
         const qty = Number(it.qty || 0);
 
-        if (!name || !qty) continue;
+        if (!name || !Number.isFinite(qty) || qty<=0) continue;
 
-        const key = `${name}||${unitType}`;
+        const key = JSON.stringify([name,unitType]);
         map.set(key, (map.get(key) || 0) + qty);
       }
     }
 
     const totals = Array.from(map.entries()).map(([key, totalQty]) => {
-      const [name, unitType] = key.split('||');
+      const [name, unitType] = JSON.parse(key);
       return { name, unitType, totalQty };
     }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
-    res.json({ totals });
+    res.json({ totals, orderCount:rows.length, grandTotal:rows.reduce((sum,r)=>sum + (r.status==='cancelled'?0:orderTotals(r).total),0) });
   });
 });
 
@@ -957,52 +828,35 @@ app.delete('/api/campaigns/:id', (req, res) => {
 });
 
 /* ================== COURIER APIs ================== */
-app.get('/api/courier/orders', (req, res) => {
-  const status = req.query.status;
-
-  let where = 'WHERE assignedToCourier = 1';
-  const params = [];
-
-  if (status && status !== 'all') {
-    where += ' AND status = ?';
-    params.push(status);
-  }
-
-  db.all(`SELECT * FROM orders ${where} ORDER BY id DESC`, params, (err, rows) => {
-    if (err) return res.status(500).json({ error: 'DB error' });
-
-    res.json(rows.map((o) => ({
-      ...o,
-      items: safeJson(o.items)
-    })));
-  });
+app.get('/api/courier/orders', async(req,res)=>{
+  try{
+    const status=req.query.status;
+    const args=[];let where='WHERE assignedToCourier=1';
+    if(status&&status!=='all'){where+=' AND status=?';args.push(status);}
+    res.json((await core.all('SELECT * FROM orders '+where+' ORDER BY id DESC',args)).map(o=>core.orderView(o,{courier:true})));
+  }catch(e){apiError(res,e);}
 });
-
-app.put('/api/courier/orders/:id/delivered', (req, res) => {
-  db.run(
-    `UPDATE orders SET status = 'done' WHERE id = ? AND assignedToCourier = 1`,
-    [req.params.id],
-    function (err) {
-      if (err) return res.status(500).json({ error: 'DB error' });
-      res.json({ success: true, changes: this.changes });
-    }
-  );
+app.put('/api/courier/orders/:id/delivered',async(req,res)=>{
+  try{
+    const r=await core.run("UPDATE orders SET status='done',cancelReason='' WHERE id=? AND assignedToCourier=1 AND status='out_for_delivery'",[req.params.id]);
+    if(!r.changes)fail('تغيرت حالة الطلب، حدّث القائمة',409);
+    await core.log('delivered',[Number(req.params.id)]);res.json({success:true});
+  }catch(e){apiError(res,e);}
 });
-
-app.put('/api/courier/orders/:id/cancel', (req, res) => {
-  const reason = String(req.body.reason || '').trim();
-
-  db.run(
-    `UPDATE orders SET status = 'cancelled', cancelReason = ? WHERE id = ? AND assignedToCourier = 1`,
-    [reason, req.params.id],
-    function (err) {
-      if (err) return res.status(500).json({ error: 'DB error' });
-      res.json({ success: true, changes: this.changes });
-    }
-  );
+app.put('/api/courier/orders/:id/cancel',async(req,res)=>{
+  try{
+    const reason=clean(req.body.reason,500);if(!reason)fail('اكتب سبب الإلغاء');
+    const r=await core.run("UPDATE orders SET status='cancelled',cancelReason=? WHERE id=? AND assignedToCourier=1 AND status='out_for_delivery' AND paidAt IS NULL",[reason,req.params.id]);
+    if(!r.changes)fail('لا يمكن إلغاء الطلب بهذه الحالة',409);
+    await core.log('courier_cancelled',[Number(req.params.id)]);res.json({success:true});
+  }catch(e){apiError(res,e);}
+});
+app.put('/api/courier/orders/:id/paid',async(req,res)=>{
+  try{await core.markPaid(req.params.id,true);res.json({success:true});}catch(e){apiError(res,e);}
 });
 
 /* ================== START ================== */
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
-});
+core.migrate().then(()=>{
+  if(!ADMIN_PASS || !COURIER_PIN || !process.env.SESSION_SECRET) console.warn('Set ADMIN_PASS, COURIER_PIN and SESSION_SECRET in the environment before deployment.');
+  app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`));
+}).catch(e=>{console.error('Database migration failed:',e.message);process.exit(1);});

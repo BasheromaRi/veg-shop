@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>طلبات الزبائن</title>
 
   <link rel="stylesheet" href="/styles.css" />
@@ -278,6 +278,12 @@ textarea,
 button {
   font-size: 16px !important;
 }
+    .dispatch-panel{margin:12px 0;background:#f7fbf8;border:1px solid #bcd8c5;border-radius:18px;padding:14px;box-shadow:0 4px 16px #214a2c0a}
+    .dispatch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.dispatch-head strong{font-size:18px;color:#15472d}.dispatch-head p{font-size:13px;color:#587060;margin:5px 0 10px}.dispatch-head a{font-weight:bold;color:#2e7550;font-size:13px;text-decoration:none;white-space:nowrap}
+    .dispatch-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:9px 0}.dispatch-controls select{flex:1;min-width:120px;font-size:16px!important}.dispatch-controls .btn{flex:1;width:auto;min-height:42px}
+    .dispatch-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;margin-top:10px;background:#e1f1e5;border-radius:14px}.dispatch-footer small{display:block;color:#365946}.dispatch-footer button{width:auto;min-height:44px}.dispatch-footer button:disabled{opacity:.45;cursor:not-allowed}
+    .select-order{display:flex;gap:7px;align-items:center;color:#21523a;font-weight:900;font-size:14px;padding:9px;border:1px solid #deebe0;border-radius:12px;margin-bottom:8px;background:#f8fcf9}.select-order input{width:20px;height:20px;accent-color:#28774c;flex:none}.orderCard.selected-card{border:2px solid #2c8b55;background:#f5fff7}.orderCard{min-width:0;overflow-wrap:anywhere}#bulkMessage{font-weight:bold;padding-top:7px;color:#1c6c3b}#bulkMessage:empty{display:none}
+    @media(max-width:500px){.dispatch-controls label{font-size:13px}.dispatch-controls .btn{font-size:13px!important}.dispatch-footer button{font-size:13px!important}.select-order{font-size:12px;gap:4px}}
   </style>
 </head>
 
@@ -318,21 +324,29 @@ button {
       </div>
 
       <div class="search">
-        <input id="q" type="text" placeholder="ابحث بالاسم / الهاتف / البلد..." />
+        <input id="q" type="text" placeholder="ابحث برقم الطلب / الاسم / الهاتف / البلد..." />
       </div>
     </div>
 
     <div class="hint">
-      التوصيل مجاني فوق 300₪ — وتحت 300₪ التوصيل 30₪.
+      رسوم التوصيل حسب الطلب المحفوظ. الطلبات القديمة التي لا تحتوي على رسوم محفوظة تُحسب تقديريًا على ₪40 ومجاني من ₪300.
       ✅ “للشليح” يعني الطلب تم اختياره للشليح فقط.
     </div>
 
+    <section class="dispatch-panel" aria-label="إرسال جماعي للشليح">
+      <div class="dispatch-head"><div><strong>إرسال جماعي للشليح</strong><p>فلتر البلد أو المنطقة، ثم حدّد الطلبيات المطلوبة.</p></div><a href="/admin/operations">مركز العمليات ←</a></div>
+      <div class="dispatch-controls"><label for="townFilter">البلد</label><select id="townFilter"><option value="">كل البلدان</option></select><button type="button" class="btn btn-light" id="refreshOrders">تحديث</button></div>
+      <div class="dispatch-controls"><button type="button" class="btn btn-light" id="selectVisible">☑ اختيار كل الطلبات المتاحة</button><button type="button" class="btn btn-light" id="clearSelection">إلغاء التحديد</button></div>
+      <div class="dispatch-footer"><div><strong id="selectedCount">0 طلب محدد</strong><small id="selectedMoney">₪0</small></div><button type="button" class="btn btn-courier" id="sendBulk" disabled>🚚 إرسال للشليح</button></div>
+      <div id="bulkMessage" role="status"></div>
+    </section>
     <div id="ordersCountAdmin" class="countBox">عدد الطلبات: 0</div>
 
     <div id="ordersList">تحميل...</div>
   </div>
 
-  <script>
+  <script src="/shop-policy.js"></script>
+<script>
     const list = document.getElementById('ordersList');
     const q = document.getElementById('q');
     const ordersCountAdmin = document.getElementById('ordersCountAdmin');
@@ -341,9 +355,47 @@ button {
     let products = [];
     let currentFilter = 'all';
     let currentRegion = 'all';
+    const selected=new Set();
+    let visibleOrders=[], sending=false;
+    const townFilter=document.getElementById('townFilter');
+    const eligible=o=>!Number(o.assignedToCourier)&&['new','contacted'].includes(o.status||'new');
+    function updateBulk(){
+      const allowed=visibleOrders.filter(eligible);
+      const ids=new Set(allowed.map(o=>Number(o.id)));
+      for(const id of selected)if(!ids.has(id))selected.delete(id);
+      document.getElementById('selectedCount').textContent=selected.size+' طلب محدد';
+      document.getElementById('selectedMoney').textContent='المبلغ المتوقع: ₪'+allowed.filter(o=>selected.has(Number(o.id))).reduce((n,o)=>n+Shop.orderTotal(o).total,0);
+      document.getElementById('sendBulk').disabled=!selected.size||sending;
+      document.getElementById('selectVisible').disabled=!allowed.length||sending;
+      document.getElementById('clearSelection').disabled=sending;
+      list.querySelectorAll('[data-select-order]').forEach(c=>{c.checked=selected.has(Number(c.dataset.selectOrder));c.disabled=sending;c.closest('.orderCard').classList.toggle('selected-card',c.checked);});
+    }
+    let initialTown=new URLSearchParams(location.search).get('town')||'';
+    function refillTowns(){
+      const prev=townFilter.value||initialTown;initialTown='';
+      const towns=[...new Set(orders.map(o=>String(o.country||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+      townFilter.replaceChildren(new Option('كل البلدان',''),...towns.map(t=>new Option(t,t)));
+      if(towns.includes(prev))townFilter.value=prev;
+    }
+    function filterChanged(){selected.clear();document.getElementById('bulkMessage').textContent='';render();}
+    townFilter.addEventListener('change',filterChanged);
+    document.getElementById('selectVisible').onclick=()=>{visibleOrders.filter(eligible).forEach(o=>selected.add(Number(o.id)));updateBulk();};
+    document.getElementById('clearSelection').onclick=()=>{selected.clear();updateBulk();};
+    document.getElementById('refreshOrders').onclick=()=>{selected.clear();fetchOrders();};
+    list.addEventListener('change',e=>{const el=e.target.closest('[data-select-order]');if(!el)return;const id=Number(el.dataset.selectOrder);el.checked?selected.add(id):selected.delete(id);updateBulk();});
+    document.getElementById('sendBulk').onclick=async()=>{
+      if(sending||!selected.size)return;
+      const ids=[...selected];
+      if(!confirm('إرسال '+ids.length+' طلب للشليح وتغييرها إلى قيد التوصيل؟'))return;
+      sending=true;updateBulk();
+      const msg=document.getElementById('bulkMessage');msg.textContent='جاري الإرسال…';
+      try{const result=await Shop.api('/api/orders/bulk-assign','PUT',{ids});selected.clear();await fetchOrders();msg.textContent='✅ تم إرسال '+result.changes+' طلب للشليح.';}
+      catch(e){if(e.status===401){location.href='/login.html';return;}selected.clear();await fetchOrders();msg.textContent=e.message;}
+      finally{sending=false;updateBulk();}
+    };
     
     const FREE_DELIVERY_FROM = 300;
-    const DELIVERY_FEE = 30;
+    const DELIVERY_FEE = 40;
     const DEFAULT_COUNTRY_CODE = '972';
 
     function esc(s){
@@ -418,7 +470,7 @@ button {
         `- ${i.name} — ${i.qty} ${i.unitType === 'bag' ? 'كيس' : 'كغم'} — ₪${(Number(i.price)||0) * (Number(i.qty)||0)}`
       ).join('\n');
 
-      const { subtotal, delivery, total } = calcGrandTotal(order.items || []);
+      const { subtotal, delivery, total } = Shop.orderTotal(order);
       const deliveryText = delivery === 0 ? 'توصيل مجاني ✅' : `₪${delivery}`;
 
       return `مرحبا ${order.name || ''} 👋
@@ -441,6 +493,7 @@ button {
 
     async function fetchOrders(){
   list.innerHTML = 'تحميل...';
+  visibleOrders=[];selected.clear();updateBulk();
   try{
     const [ordersRes, productsRes] = await Promise.all([
       fetch('/api/orders', { credentials:'include' }),
@@ -458,7 +511,7 @@ button {
 
     orders = (ordersData || []).map(normalizeOrder);
     products = Array.isArray(productsData) ? productsData : [];
-
+    refillTowns();
     render();
   }catch(err){
     console.error(err);
@@ -466,11 +519,9 @@ button {
   }
 }
 
-    function matchesSearch(order, text){
-      if (!text) return true;
-      const t = text.toLowerCase();
-      const hay = `${order.name||''} ${order.phone||''} ${order.country||''} ${order.address||''}`.toLowerCase();
-      return hay.includes(t);
+    function matchesSearch(order,text){
+      const t=Shop.normalize(text).replace(/^#/,'');
+      return !t||Shop.normalize([order.id,order.name,order.phone,order.phone2,order.country,order.address,order.deliveryRegion].join(' ')).includes(t);
     }
 
     function matchesFilter(order){
@@ -490,7 +541,7 @@ const regionOk =
     orderRegion.includes('الناصره')
   ));
 
-  return statusOk && regionOk;
+  return statusOk && regionOk && (!townFilter.value || String(order.country||'').trim()===townFilter.value);
 }
 
     function render(){
@@ -500,15 +551,17 @@ const regionOk =
         .filter(o => matchesSearch(o, text))
         .sort((a,b) => (b.id||0) - (a.id||0));
 
+      visibleOrders=filtered;
       ordersCountAdmin.textContent = `عدد الطلبات: ${filtered.length}`;
 
       if (!filtered.length){
+        updateBulk();
         list.innerHTML = `<div class="empty">لا توجد طلبات بهذه الفلترة.</div>`;
         return;
       }
 
       list.innerHTML = filtered.map(o => {
-        const { subtotal, delivery, total } = calcGrandTotal(o.items || []);
+        const { subtotal, delivery, total } = Shop.orderTotal(o);
         const phoneE164 = normalizePhoneToE164(o.phone || '');
         const waLink = phoneE164 ? makeWhatsAppLink(phoneE164, buildWhatsappText(o)) : null;
 
@@ -534,6 +587,7 @@ const regionOk =
 
         return `
           <div class="orderCard">
+            ${eligible(o)?`<label class="select-order"><input type="checkbox" data-select-order="${esc(o.id)}"> تحديد للشليح</label>`:''}
             <div class="cardHead">
               <div>
                 <div class="orderTitle">طلب رقم #${esc(o.id)}</div>
@@ -561,6 +615,10 @@ const regionOk =
             </div>
 
             ${cancelHtml}
+            ${o.packedAt?'<span class="badge b-done">تم التجهيز</span>':''}
+            ${o.paidAt?'<span class="badge b-done">تم تحصيل ₪'+esc(o.paidAmount)+'</span>':''}
+            ${o.deliveryFee==null?'<div class="muted">رسوم تاريخية تقديرية</div>':''}
+            <a class="btn btn-light" target="_blank" rel="noopener" href="${esc(Shop.mapLink(o))}">📍 ${o.locationLat!=null?'موقع التسليم':'البحث عن العنوان'}</a>
 
             <div class="items">
               <div style="font-weight:1000; margin-bottom:8px;">المنتجات</div>
@@ -596,7 +654,7 @@ const regionOk =
                   <option value="الناصرة وضواحيها" ${(o.deliveryRegion||'')==='الناصرة وضواحيها' ? 'selected':''}>الناصرة وضواحيها</option>
                   <option value="المثلث" ${(o.deliveryRegion||'')==='المثلث' ? 'selected':''}>المثلث</option>
                   <option value="المركز" ${(o.deliveryRegion||'')==='المركز' ? 'selected':''}>المركز</option>
-                  <option value="الجولان" ${(o.deliveryRegion||'')==='الجولان' ? 'selected':''}>الجولان</option>
+                  <option value="الجولان / الهضبة" ${(o.deliveryRegion||'')==='الجولان / الهضبة' ? 'selected':''}>الجولان</option>
                   <option value="منطقة 1" ${(o.deliveryRegion||'')==='منطقة 1' ? 'selected':''}>منطقة 1</option>
                   <option value="منطقة 2" ${(o.deliveryRegion||'')==='منطقة 2' ? 'selected':''}>منطقة 2</option>
                   <option value="منطقة 3" ${(o.deliveryRegion||'')==='منطقة 3' ? 'selected':''}>منطقة 3</option>
@@ -616,7 +674,7 @@ const regionOk =
               <button
                 class="btn ${isAssigned ? 'btn-courier-off' : 'btn-courier'}"
                 type="button"
-                onclick="toggleCourier(${esc(o.id)}, ${isAssigned ? 'true' : 'false'})">
+                onclick="toggleCourier(${esc(o.id)}, ${isAssigned ? 'true' : 'false'})" ${(!isAssigned&&!eligible(o))||o.paidAt?'disabled':''}>
                 ${isAssigned ? 'إزالة من الشليح' : 'إرسال للشليح'}
               </button>
 
@@ -626,6 +684,7 @@ const regionOk =
           </div>
         `;
       }).join('');
+      updateBulk();
     }
 
     document.querySelectorAll('[data-filter]').forEach(btn => {
@@ -633,7 +692,7 @@ const regionOk =
     document.querySelectorAll('[data-filter]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     currentFilter = btn.dataset.filter;
-    render();
+    filterChanged();
   });
 });
 
@@ -642,10 +701,10 @@ const regionOk =
       document.querySelectorAll('[data-region]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       currentRegion = btn.dataset.region;
-      render();
+      filterChanged();
     });
   });
-    q.addEventListener('input', () => render());
+    q.addEventListener('input', filterChanged);
 
     window.updateStatus = async function(id, status){
       const prev = orders.find(o => o.id == id);
@@ -692,7 +751,8 @@ const regionOk =
     };
 
     window.contactAndOpen = async function(id, waLink){
-      await window.updateStatus(id, 'contacted');
+      const order=orders.find(o=>o.id==id);
+      if(order&&['new','contacted'].includes(order.status||'new'))await window.updateStatus(id, 'contacted');
       window.location.href = waLink;
     };
 
@@ -717,6 +777,7 @@ const regionOk =
         if (idx >= 0){
           orders[idx].assignedToCourier = newVal ? 1 : 0;
           if (newVal) orders[idx].status = 'out_for_delivery';
+          else if(orders[idx].status==='out_for_delivery')orders[idx].status='contacted';
         }
 
         render();
@@ -790,6 +851,7 @@ const regionOk =
     </div>
   `).join('');
 
+  document.getElementById('editBox_'+id)?.remove();
   card.innerHTML += `
     <div id="editBox_${id}" style="margin-top:12px;border:2px solid #2b74c7;border-radius:16px;padding:12px;background:#f7fbff;">
       <h3 style="margin:0 0 10px;">تعديل الطلب #${id}</h3>

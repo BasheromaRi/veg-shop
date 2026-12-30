@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مركز العمليات | خيرات صندله</title>
+<style>
+  :root{--forest:#174b32;--ink:#18382b;--muted:#657a6e;--line:#dce7de;--bg:#f4f6f1;--green:#2b7850;--soft:#eaf4eb;--white:#fff}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Arial,Tahoma,sans-serif}a{color:inherit}button,input,select,textarea{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #87b99a;outline-offset:2px}
+  .top{background:#123f2b;color:#fff;padding:17px 22px}.top>div{max-width:1180px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-size:19px;font-weight:800;display:flex;align-items:center;gap:9px}.mark{width:37px;height:37px;border:1px solid #ffffff52;border-radius:12px;display:grid;place-items:center;background:#ffffff16}.back{font-size:13px;text-decoration:none;padding:8px 12px;border:1px solid #ffffff50;border-radius:10px}
+  main{max-width:1180px;margin:auto;padding:24px 18px 50px}.hero{display:flex;align-items:end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 19px}.hero h1{font-size:30px;letter-spacing:-.8px;margin:0;line-height:1.35}.eyebrow{font-size:13px;color:#6a796f;margin-bottom:4px}.hero p{margin:6px 0 0;color:var(--muted);font-size:14px}.btn{border:1px solid #d2e0d5;border-radius:12px;padding:10px 14px;min-height:43px;font-weight:700;background:white;color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px}.primary{background:var(--green);color:white;border-color:var(--green)}.dark{background:#174b32;color:white;border-color:#174b32}.danger{color:#ab322a;background:#fff6f3;border-color:#ecc6bc}.soft{background:#ebf5ee;color:#205b39}
+  .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}.metric{border:1px solid var(--line);background:#fff;padding:16px;border-radius:18px;min-width:0}.metric span{display:block;font-size:13px;color:var(--muted)}.metric strong{display:block;font-size:29px;line-height:1.3;letter-spacing:-.8px;margin:7px 0 0;overflow-wrap:anywhere}.metric.cash{background:#e7f3e8;border-color:#c6dfcb}.metric.cash strong{color:#1b6339}.metric small{font-size:11px;color:var(--muted)}
+  .tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:4px 0 12px;margin-bottom:6px}.tab{flex:none;background:transparent;color:#536b5b;border:1px solid transparent;font-size:14px;font-weight:700;padding:10px 14px;border-radius:12px;white-space:nowrap}.tab.active{background:var(--forest);color:white}.tab:not(.active):hover{background:#e5eee6}
+  .panel{background:white;border:1px solid var(--line);border-radius:20px;padding:19px;margin-bottom:14px;box-shadow:0 5px 17px #223e2905}.panel h2{font-size:20px;margin:0 0 13px;line-height:1.4}.panel h3{font-size:16px;margin:0 0 8px}.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.section-head h2{margin:0}.muted{color:var(--muted);font-size:13px}.controls{display:flex;align-items:end;gap:9px;flex-wrap:wrap;margin:12px 0}.controls>*{flex:1;min-width:120px}.controls .btn{flex:none}.field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:bold;color:#466050}.field input,.field select,.field textarea,.search{width:100%;border:1px solid #d0ddd3;border-radius:12px;padding:11px 12px;min-height:45px;background:white;color:var(--ink);font-size:16px}.field textarea{min-height:80px}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.wide{grid-column:1/-1}.notice{font-size:13px;color:#745616;background:#fff7df;border:1px solid #f0e1bc;border-radius:12px;padding:12px;margin:12px 0}.msg{padding:12px;border-radius:12px;background:#e9f4ea;color:#235d37;font-weight:700;margin-bottom:14px}.msg.error{background:#ffeded;color:#a72e2e}.msg:empty{display:none}.empty{padding:16px;text-align:center;color:var(--muted);background:#fafbf8;border:1px dashed var(--line);border-radius:12px}.list{display:grid;gap:9px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);padding:12px;border-radius:13px;min-width:0}.row>div{min-width:0;overflow-wrap:anywhere}.row strong{font-size:15px}.row small{display:block;color:var(--muted);font-size:12px}.row .btn{font-size:13px;padding:8px 12px;flex:none}.tag{display:inline-block;background:#e9f2ea;color:#2b6740;border-radius:30px;padding:3px 8px;font-size:12px;white-space:nowrap}.tag.warn{background:#fff1d6;color:#865d15}.amt{direction:ltr;font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}.towns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.town-card{display:block;text-align:right;padding:14px;background:#f7faf6;border:1px solid var(--line);border-radius:14px;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.town-card b{display:block;font-size:17px}.town-card small{color:var(--muted);font-size:12px}.line{display:flex;gap:8px;align-items:center}.line>*{min-width:0}.line select{flex:2}.line input{flex:1;min-width:70px}.line button{flex:none}.line select,.line input{padding:10px;border:1px solid #d2e0d5;border-radius:10px;font-size:16px;background:white}.form-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:12px}.check{display:flex;align-items:center;gap:9px;font-size:14px}.check input{width:20px;height:20px;accent-color:var(--green)}.stock-row{display:grid;grid-template-columns:minmax(100px,1.2fr) 1fr 1fr auto;gap:10px;align-items:end;border-bottom:1px solid var(--line);padding:12px 0}.stock-row:last-child{border:0}.sale-summary{background:#eaf4eb;padding:13px;border-radius:12px;font-weight:bold;margin:12px 0}.print-only{display:none}
+  @media(max-width:760px){main{padding:16px 12px 40px}.hero h1{font-size:25px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{padding:12px}.metric strong{font-size:23px}.split{grid-template-columns:1fr}.panel{padding:13px;border-radius:16px}.towns{grid-template-columns:repeat(2,minmax(0,1fr))}.top{padding:13px}.brand{font-size:16px}.back{font-size:12px}.stock-row{grid-template-columns:1fr 1fr}.stock-row strong{grid-column:1/-1}.stock-row button{grid-column:1/-1}.row{gap:8px}.row .btn{font-size:12px}.controls>*{min-width:105px}.formgrid{gap:9px}.tab{font-size:13px;padding:10px 12px}}
+  @media print{.top,.hero,.tabs,.metrics,.no-print,.msg{display:none!important}body,main{background:white;padding:0}.panel{box-shadow:none;border:0}.print-only{display:block}}
+</style>
+</head>
+<body>
+<header class="top"><div><div class="brand"><span class="mark">🌿</span>خيرات صندله</div><a class="back" href="/admin/secret-admin-9347">الرجوع للوحة ←</a></div></header>
+<main>
+  <div class="hero"><div><div class="eyebrow">إدارة المتجر والتوصيل</div><h1>مركز العمليات</h1><p>جهّز الطلبيات، تابع المصاري وادِر شغلك من مكان واحد.</p></div><div class="line"><a class="btn dark" href="/admin/orders">الطلبات والإرسال</a><button class="btn" id="refresh" type="button">↻ تحديث</button></div></div>
+  <div class="metrics" id="metrics" aria-live="polite"></div>
+  <nav class="tabs" aria-label="أقسام مركز العمليات">
+    <button class="tab active" data-tab="overview">نظرة عامة</button><button class="tab" data-tab="packing">تجهيز الطلبات</button><button class="tab" data-tab="manual">+ طلب يدوي</button><button class="tab" data-tab="customers">الزبائن</button><button class="tab" data-tab="money">الحسابات</button><button class="tab" data-tab="stock">المخزون والتكلفة</button><button class="tab" data-tab="settings">الإعدادات</button><button class="tab" data-tab="log">السجل والنسخ</button>
+  </nav>
+  <div id="msg" class="msg" role="status"></div>
+  <section id="overview" class="tab-panel">
+    <div class="panel"><div class="section-head"><h2>طلبات بانتظار الإرسال للشليح</h2><a href="/admin/orders" class="btn primary">اختيار وإرسال ←</a></div><div id="towns" class="towns"></div></div>
+    <div class="split"><div class="panel"><h2>آخر الطلبات الجديدة</h2><div id="recent" class="list"></div></div><div class="panel"><h2>متابعة سريعة</h2><div id="alerts" class="list"></div></div></div>
+  </section>
+  <section id="packing" class="tab-panel" hidden>
+    <div class="panel"><div class="section-head"><h2>قائمة التجهيز</h2><button class="btn no-print" onclick="window.print()">طباعة القائمة</button></div>
+      <div class="controls no-print"><label class="field">البلد<select id="packTown"><option value="">الكل</option></select></label><label class="field">المنطقة<select id="packRegion"><option value="">الكل</option></select></label><label class="field">حالة الطلب<select id="packStatus"><option value="all">الطلبات المفتوحة</option><option value="new">جديد</option><option value="contacted">تم التواصل</option><option value="out_for_delivery">للشليح</option></select></label><label class="field">التجهيز<select id="packDone"><option value="pending">غير مجهّز</option><option value="all">الكل</option><option value="packed">مجهّز</option></select></label></div>
+      <p id="packTitle" class="muted"></p>
+      <div class="split"><div><h3>الكميات الإجمالية</h3><div id="packTotals" class="list"></div></div><div><h3>كل طلب على حدة</h3><div id="packOrders" class="list"></div></div></div>
+    </div>
+  </section>
+  <section id="manual" class="tab-panel" hidden>
+    <form id="manualForm" class="panel"><h2>تسجيل طلب من الهاتف أو الواتساب</h2>
+      <div class="formgrid">
+        <label class="field">الاسم<input name="name" required maxlength="120"></label>
+        <label class="field">الهاتف<input name="phone" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10" required></label>
+        <label class="field">هاتف إضافي<input name="phone2" type="tel" inputmode="numeric" pattern="0[0-9]{9}" maxlength="10"></label>
+        <label class="field">البلد<input name="country" required maxlength="120"></label>
+        <label class="field">المنطقة<select name="deliveryRegion" required><option value="">اختر المنطقة</option><option>الشمال</option><option>حيفا</option><option>الناصرة وضواحيها</option><option>الجنوب</option><option>المثلث</option><option>المركز</option><option>الجولان / الهضبة</option><option>منطقة 1</option><option>منطقة 2</option><option>منطقة 3</option><option>منطقة 4</option><option>منطقة 5</option><option>منطقة 6</option></select></label>
+        <label class="field">العنوان<input name="address" required maxlength="300"></label>
+        <label class="field wide">ملاحظات<textarea name="notes" maxlength="1000"></textarea></label>
+      </div>
+      <h3 style="margin-top:18px">المنتجات</h3><div id="manualItems" class="list"></div>
+      <button type="button" id="addManual" class="btn soft" style="margin-top:10px">+ إضافة منتج</button>
+      <div id="manualSum" class="sale-summary">₪0</div>
+      <p class="notice">الطلب اليدوي للمسؤول فقط؛ يمكن تسجيله تحت الحد الأدنى حسب اتفاقك مع الزبون.</p>
+      <label class="check"><input type="checkbox" name="whatsappConsent"> الزبون وافق على رسالة تأكيد الطلب عبر واتساب.</label>
+      <div class="form-actions"><button class="btn primary" id="saveManual" type="submit">حفظ الطلب</button></div>
+    </form>
+  </section>
+  <section id="customers" class="tab-panel" hidden>
+    <div class="panel"><h2>سجل الزبائن</h2><input type="search" id="customerSearch" class="search" placeholder="🔎 الاسم / الهاتف / البلد" aria-label="البحث عن زبون"><p class="muted">السجل من الطلبات الموجودة في قاعدة بياناتك، مجمّع حسب رقم الهاتف.</p><div id="customerList" class="list"></div></div>
+  </section>
+  <section id="money" class="tab-panel" hidden>
+    <div class="panel"><h2>متابعة التحصيل والمبيعات</h2><div class="controls"><label class="field">الشهر<input type="month" id="month"></label><button class="btn" id="allMonths" type="button">كل الفترة</button></div><div id="moneyStats" class="metrics"></div><p class="muted">المبيعات = الطلبات غير الملغاة حسب تاريخ الطلب. التحصيل حسب تاريخ تسجيل الدفعة. هامش المنتجات لا يشمل أجور الشليح أو المصاريف.</p><p id="costNote" class="notice"></p></div>
+    <div class="panel"><h2>تم التسليم ولم يُسجّل الدفع</h2><div id="unpaid" class="list"></div></div>
+    <div class="panel"><h2>دفعات مسجّلة</h2><div id="paidList" class="list"></div></div>
+  </section>
+  <section id="stock" class="tab-panel" hidden>
+    <div class="panel"><h2>المخزون وتكلفة الشراء</h2><p class="notice">المخزون هنا جرد يدوي، وليس خصمًا آليًا من الطلبات. التكلفة للوحدة تُحفظ مع الطلبات الجديدة لحساب هامش البضاعة.</p><input class="search" type="search" id="stockSearch" placeholder="بحث عن منتج" aria-label="بحث عن منتج"><div id="stockList"></div></div>
+  </section>
+  <section id="settings" class="tab-panel" hidden>
+    <form id="settingsForm" class="panel"><h2>إعدادات استقبال الطلبات والتوصيل</h2><div class="formgrid">
+      <label class="field">الحد الأدنى للطلب ₪<input type="number" name="minOrder" min="1" max="100000" required></label>
+      <label class="field">رسوم التوصيل ₪<input type="number" name="deliveryFee" min="0" max="100000" required></label>
+      <label class="field">التوصيل المجاني من ₪<input type="number" name="freeFrom" min="1" max="100000" required></label>
+      <label class="check"><input type="checkbox" name="accepting"> المتجر يستقبل الطلبات</label>
+    </div><p class="muted">التغييرات تُطبق على الطلبات الجديدة فقط. الطلبات القديمة التي لا تحتوي على رسوم محفوظة تُحتسب تقديريًا وفق 40₪ / مجاني من 300₪.</p><div class="form-actions"><button class="btn primary">حفظ الإعدادات</button></div></form>
+  </section>
+  <section id="log" class="tab-panel" hidden>
+    <div class="panel"><div class="section-head"><h2>سجل آخر العمليات</h2><a class="btn primary" id="backup" href="/api/operations/backup" download>تنزيل نسخة بيانات JSON</a></div><p class="notice">الملف يحتوي بيانات الزبائن والطلبات؛ احفظه بمكان خاص وآمن. لا يحتوي ملفات الصور أو جلسات الدخول، وليس نسخة كاملة قابلة للاستعادة بنقرة واحدة.</p><div id="activityList" class="list"></div></div>
+  </section>
+</main>
+<script src="/shop-policy.js"></script>
+<script src="/admin/operations.js"></script>
+</body>
+</html>
