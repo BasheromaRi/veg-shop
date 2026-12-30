@@ -451,92 +451,91 @@
       gap:14px;
     }
 
-    .modal-price-box{
-      background:#f4f8f3;
-      border:1px solid #dbe9e0;
-      border-radius:16px;
-      padding:12px;
-      text-align:center;
-    }
-    .modal-price{
-      font-size:22px;
-      font-weight:1000;
-      color:#123224;
-    }
-    .modal-unit{
-      margin-top:4px;
-      font-size:13px;
-      color:#6a7b72;
-      font-weight:900;
+    .qty-modal{
+      max-height: calc(100vh - 36px);
+      max-height: calc(100dvh - 36px);
+      overflow-y:auto;
     }
 
     .modal-label{
+      display:block;
+      font-size:22px;
       font-weight:1000;
-      color:#173527;
-      font-size:14px;
-      margin-bottom:6px;
+      color:#163c25;
+      text-align:center;
+      margin:0 0 12px;
     }
 
-    .modal-select,
-    .modal-input{
+    .modal-select{
       width:100%;
+      min-height:56px;
       box-sizing:border-box;
-      padding:13px 14px;
-      border-radius:14px;
-      border:1px solid #d7e2db;
+      padding:14px;
+      border-radius:16px;
+      border:2px solid #c3d8c9;
       background:#fff;
-      font-size:16px;
-      font-weight:1000;
-      outline:none;
-    }
-
-    .modal-input{
-      text-align:center;
-      direction:ltr;
-    }
-
-    .modal-select:focus,
-    .modal-input:focus{
-      border-color:#9dd3b1;
-      box-shadow:0 0 0 4px rgba(46,139,87,.10);
-    }
-
-    .modal-hint{
-      margin-top:-4px;
-      font-size:12px;
-      color:#6a7b72;
-      line-height:1.5;
+      color:#173527;
+      font-size:19px !important;
       font-weight:900;
+      outline:none;
+      cursor:pointer;
+    }
+
+    .modal-select:focus-visible{
+      border-color:#3c8955;
+      box-shadow:0 0 0 3px rgba(46,139,87,.12);
+    }
+
+    .modal-price{
+      color:#6a7b72;
+      font-size:14px;
       text-align:center;
+      font-weight:800;
+    }
+
+    .modal-total{
+      background:#f4f8f3;
+      border:1px solid #dbe9e0;
+      border-radius:14px;
+      padding:12px 14px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      color:#163c25;
+      font-weight:900;
+    }
+
+    #modalTotal{
+      font-size:23px;
+      direction:ltr;
     }
 
     .modal-actions{
       display:grid;
-      grid-template-columns: 1fr 1fr;
-      gap:10px;
+      grid-template-columns:1fr;
     }
 
     .btn-soft{
       border:none;
-      border-radius:14px;
-      padding:13px 14px;
+      border-radius:15px;
+      padding:15px 14px;
+      min-height:52px;
       font-weight:1000;
-      font-size:15px;
+      font-size:18px !important;
       cursor:pointer;
-      transition: transform .12s ease, filter .12s ease;
     }
+
     .btn-soft:active{ transform:scale(.98); }
+    .btn-soft:disabled{ opacity:.5; cursor:not-allowed; }
 
-    .btn-yellow{
-      background:linear-gradient(180deg, #f5df52, #efd540);
-      color:#3c2b00;
-      box-shadow:0 8px 18px rgba(247,201,72,.28);
+    .btn-qty-confirm{
+      background:linear-gradient(180deg,#3c8955,#2f7a49);
+      color:#fff;
+      box-shadow:0 8px 18px rgba(47,122,73,.18);
     }
 
-    .btn-light{
-      background:#eef4f0;
-      color:#274435;
-    }
+    .modal-close{ flex-shrink:0; min-width:44px; min-height:44px; }
 
     .store-add-btn.added{
       animation: addPop .25s ease;
@@ -713,37 +712,21 @@
         <h3 id="modalProductName" class="qty-modal-title">اسم المنتج</h3>
         <p id="modalProductDesc" class="qty-modal-sub"></p>
       </div>
-      <button class="modal-close" type="button" onclick="closeQtyModal()">×</button>
+      <button class="modal-close" type="button" aria-label="إغلاق" onclick="closeQtyModal()">×</button>
     </div>
 
     <div class="qty-modal-body">
-      <div class="modal-price-box">
-        <div id="modalPrice" class="modal-price">₪0</div>
-        <div id="modalUnit" class="modal-unit">كغم</div>
-      </div>
-
       <div>
-        <div class="modal-label">اختار الكمية</div>
+        <label id="modalQtyQuestion" for="modalQtySelect" class="modal-label">قديش بدك كيلو؟</label>
         <select id="modalQtySelect" class="modal-select"></select>
       </div>
-
-      <div>
-        <div class="modal-label">أو اكتب الكمية</div>
-        <input
-          id="modalQtyInput"
-          type="text"
-          inputmode="numeric"
-          pattern="[0-9]*"
-          class="modal-input"
-          placeholder="مثال: 25"
-        />
+      <div id="modalPrice" class="modal-price"></div>
+      <div class="modal-total">
+        <span>المجموع</span>
+        <strong id="modalTotal" aria-live="polite">₪0</strong>
       </div>
-
-      <div id="modalHint" class="modal-hint"></div>
-
       <div class="modal-actions">
-        <button class="btn-soft btn-light" type="button" onclick="closeQtyModal()">إلغاء</button>
-        <button class="btn-soft btn-yellow" type="button" onclick="confirmAddToCart()">أضف للسلة</button>
+        <button id="modalConfirm" class="btn-soft btn-qty-confirm" type="button" onclick="confirmAddToCart()">🛒 أضف للسلة</button>
       </div>
     </div>
   </div>
@@ -759,6 +742,8 @@ let products = [];
 let cart = {};
 let activeProduct = null;
 let activeButton = null;
+let modalOptionCount = 20;
+let lastModalQty = 0;
 
 function toggleMenu(){
   document.getElementById('sideMenu').classList.toggle('open');
@@ -770,7 +755,7 @@ function closeMenu(){
   document.getElementById('menuOverlay').classList.remove('show');
 }
 
-function unitLabel(u){ return (u === 'bag') ? 'كيس' : 'كغم'; }
+function unitLabel(u){ return (u === 'bag') ? 'ظرف' : 'كيلو'; }
 
 function getQtyStep(p){
   const step = Number(p?.qtyStep) || 1;
@@ -791,18 +776,54 @@ function escHtml(s){
   }[m]));
 }
 
-function buildModalSelectOptions(p, currentQty){
+function modalQtyIsValid(p, qty){
   const step = getQtyStep(p);
-  const opts = [0];
+  return Number.isSafeInteger(step) && step > 0 && step <= 9999
+    && Number.isSafeInteger(qty) && qty >= 1 && qty <= 9999 && qty % step === 0;
+}
 
-  for (let v = step; v <= step * 20; v += step){
-    opts.push(v);
+function buildModalSelectOptions(p, currentQty, count = 20){
+  const step = getQtyStep(p);
+  const unit = p.unitType === 'bag' ? 'ظرف' : 'كيلو';
+  const valid = [];
+  if (!Number.isSafeInteger(step) || step > 9999) return '';
+  const maxCount = Math.floor(9999 / step);
+  for (let n = 1; n <= Math.min(count, maxCount); n++){
+    valid.push(n * step);
   }
+  // Keep a previously saved large quantity selectable without listing thousands of options.
+  if (modalQtyIsValid(p, currentQty) && !valid.includes(currentQty)) valid.push(currentQty);
+  valid.sort((a,b)=>a-b);
+  const alreadyInCart = Number(cart[p.id]?.qty || 0) > 0;
+  const chosen = (alreadyInCart && currentQty === 0) || valid.includes(currentQty) ? currentQty : valid[0];
+  return valid.map(v => `<option value="${v}" ${chosen === v ? 'selected' : ''}>${v} ${unit}</option>`).join('')
+    + (alreadyInCart ? `<option value="0" ${chosen === 0 ? 'selected' : ''}>حذف من السلة</option>` : '')
+    + (count < maxCount ? '<option value="more">كميات أكبر…</option>' : '');
+}
 
-  return opts.map(v => {
-    const selected = Number(currentQty) === v ? 'selected' : '';
-    return `<option value="${v}" ${selected}>${v}</option>`;
-  }).join('');
+function updateModalTotal(){
+  if (!activeProduct) return;
+  const sel = document.getElementById('modalQtySelect');
+  const qty = Number(sel.value);
+  const alreadyInCart = Number(cart[activeProduct.id]?.qty || 0) > 0;
+  const valid = modalQtyIsValid(activeProduct, qty);
+  const removing = alreadyInCart && sel.value === '0';
+  document.getElementById('modalTotal').textContent = '₪' + (valid ? Math.round(Number(activeProduct.price) * qty) : 0);
+  const confirm = document.getElementById('modalConfirm');
+  confirm.disabled = !valid && !removing;
+  confirm.textContent = removing ? 'حذف من السلة' : alreadyInCart ? 'تحديث الكمية' : '🛒 أضف للسلة';
+}
+
+function onModalQtyChange(){
+  if (!activeProduct) return;
+  const sel = document.getElementById('modalQtySelect');
+  if (sel.value === 'more'){
+    modalOptionCount += 20;
+    sel.innerHTML = buildModalSelectOptions(activeProduct, lastModalQty, modalOptionCount);
+  } else {
+    lastModalQty = Number(sel.value);
+  }
+  updateModalTotal();
 }
 
 function getCartSubtotal(){
@@ -931,28 +952,24 @@ function openQtyModal(productId, btn){
   activeButton = btn || null;
 
   const currentQty = Number(cart[p.id]?.qty || 0);
-  const u = unitLabel(p.unitType);
   const step = getQtyStep(p);
+  const unit = p.unitType === 'bag' ? 'ظرف' : 'كيلو';
 
   document.getElementById('modalProductName').textContent = p.name;
   document.getElementById('modalProductDesc').textContent = p.description || '';
-  document.getElementById('modalPrice').textContent = `₪${p.price}`;
-  document.getElementById('modalUnit').textContent = u;
+  document.getElementById('modalQtyQuestion').textContent = `قديش بدك ${unit}؟`;
+  document.getElementById('modalPrice').textContent = `سعر ${p.unitType === 'bag' ? 'الظرف' : 'الكيلو'}: ₪${p.price}`;
 
+  modalOptionCount = 20;
   const sel = document.getElementById('modalQtySelect');
-  sel.innerHTML = buildModalSelectOptions(p, currentQty <= step * 20 ? currentQty : 0);
-
-  const input = document.getElementById('modalQtyInput');
-  input.value = currentQty > step * 20 ? currentQty : '';
-
-  document.getElementById('modalHint').textContent =
-    step > 1
-      ? `هذا المنتج لازم تكون الكمية مضاعفات ${step} مثل ${step}، ${step * 2}، ${step * 3}...`
-      : 'تقدر تختار من القائمة أو تكتب أي كمية.';
-
+  const startQty = modalQtyIsValid(p, currentQty) ? currentQty : step;
+  sel.innerHTML = buildModalSelectOptions(p, startQty, modalOptionCount);
+  if (!sel.options.length){
+    sel.innerHTML = '<option value="">الكمية غير متاحة</option>';
+  }
+  lastModalQty = Number(sel.value);
+  updateModalTotal();
   document.getElementById('qtyModalBackdrop').classList.add('show');
-
-  // لا نفتح لوحة المفاتيح تلقائيا على الهاتف.
 }
 
 function closeQtyModal(){
@@ -988,22 +1005,12 @@ function confirmAddToCart(){
   if (!activeProduct) return;
 
   const p = activeProduct;
-  const selVal = Number(document.getElementById('modalQtySelect').value || 0);
-  const rawInput = document.getElementById('modalQtyInput').value || '';
-  const digits = String(rawInput).replace(/[^\d]/g, '');
-  let qty = digits ? Number(digits) : selVal;
-
-  if (!qty || qty < 0) qty = 0;
-
-  if (qty > 9999){
-    alert('الكمية كبيرة جداً');
-    return;
-  }
-
+  const value = document.getElementById('modalQtySelect').value;
+  const qty = Number(value);
   const step = getQtyStep(p);
-
-  if (step > 1 && qty !== 0 && (qty % step !== 0)){
-    alert(`لازم الكمية تكون مضاعفات ${step} مثل ${step}، ${step * 2}، ${step * 3}...`);
+  const removing = value === '0' && Number(cart[p.id]?.qty || 0) > 0;
+  if (!removing && !modalQtyIsValid(p, qty)){
+    alert('اختار كمية من القائمة');
     return;
   }
 
@@ -1159,6 +1166,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+document.getElementById('modalQtySelect').addEventListener('change', onModalQtyChange);
 document.getElementById('productSearch').addEventListener('input',renderProducts);
 document.getElementById('showOffers').onclick=()=>{offersOnly=true;document.getElementById('showOffers').classList.add('selected');document.getElementById('showAll').classList.remove('selected');renderProducts();};
 document.getElementById('showAll').onclick=()=>{offersOnly=false;document.getElementById('showAll').classList.add('selected');document.getElementById('showOffers').classList.remove('selected');renderProducts();};
